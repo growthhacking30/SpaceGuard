@@ -76,16 +76,21 @@ class MainActivity : Activity() {
     val a = pw("Clave"); root.addView(a)
     root.addView(btn("Desbloquear") {
       when (val r = Gate.check(this, a.text.toString())) {
-        is Gate.R.Ok -> { unlocked = true; build() }
+        is Gate.R.Ok -> { unlocked = true; Deadman.touch(this); build() }
         is Gate.R.Fail -> { Toast.makeText(this, "Clave incorrecta. Quedan ${r.left}", Toast.LENGTH_LONG).show(); build() }
         is Gate.R.Wiped -> { Toast.makeText(this, "Espacio destruido", Toast.LENGTH_LONG).show(); finishAndRemoveTask() }
+        is Gate.R.Duress -> { Toast.makeText(this, "Clave incorrecta", Toast.LENGTH_LONG).show(); finishAndRemoveTask() }
       }
     })
   }
 
   // ---- Dentro: panel -----------------------------------------------------------------------
   private fun inside() {
+    Deadman.touch(this); Deadman.schedule(this)
     root.addView(tv("Espacio activo. Autodestruccion: ${Gate.MAX_FAILS} fallos de clave.", 14f))
+    val aud = tv("", 12f)
+    root.addView(btn("Auditoria de seguridad") { aud.text = Audit.render(Audit.run(this)) })
+    root.addView(aud)
     root.addView(tv("Cifrado del espacio", 16f, true))
     root.addView(tv(Policies.lockState(this), 13f))
     root.addView(tv("Las apps, cuentas y archivos del espacio se cifran con la clave del bloqueo propio del perfil. Con el espacio bloqueado y la clave expulsada, los datos son ilegibles sin esa clave.", 12f))
@@ -109,9 +114,26 @@ class MainActivity : Activity() {
     val pkg = EditText(this).apply { hint = "paquete de la VPN instalada aqui (ej. org.torproject.android)" }
     val lk = CheckBox(this).apply { text = "Bloquear red si la VPN cae"; isChecked = true }
     root.addView(pkg); root.addView(lk)
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    for ((n, id) in listOf("Orbot" to "org.torproject.android", "WireGuard" to "com.wireguard.android", "Mullvad" to "net.mullvad.mullvadvpn", "Proton" to "ch.protonvpn.android"))
+      row.addView(Button(this).apply { text = n; textSize = 11f; setOnClickListener { pkg.setText(id) } })
+    root.addView(row)
     root.addView(btn("Activar VPN siempre activa") { out.text = Policies.setVpn(this, pkg.text.toString(), lk.isChecked) })
     root.addView(btn("Quitar VPN siempre activa") { out.text = Policies.setVpn(this, null, false) })
     root.addView(out)
+    root.addView(tv("Clave de coaccion", 16f, true))
+    root.addView(tv("Si te obligan a abrir el espacio, escribe esta clave: destruye el espacio en silencio y muestra 'Clave incorrecta'. Debe ser distinta de la clave real.", 12f))
+    val dp = pw("Clave de coaccion (12+)"); root.addView(dp)
+    root.addView(btn(if (Gate.hasDuress(this)) "Cambiar clave de coaccion" else "Activar clave de coaccion") {
+      if (Gate.setDuress(this, dp.text.toString())) { Toast.makeText(this, "Clave de coaccion guardada", Toast.LENGTH_LONG).show(); build() }
+      else Toast.makeText(this, "Debil o igual a la clave real", Toast.LENGTH_LONG).show() })
+    if (Gate.hasDuress(this)) root.addView(btn("Quitar clave de coaccion") { Gate.clearDuress(this); build() })
+    root.addView(tv("Hombre muerto", 16f, true))
+    root.addView(tv("Si no abres el espacio en N dias, se destruye solo. Hoy: ${if (Deadman.days(this) == 0) "desactivado" else Deadman.days(this).toString() + " dias"}. Mejor esfuerzo: depende de que Android ejecute la tarea.", 12f))
+    val dd = EditText(this).apply { hint = "dias (0 = desactivado)"; inputType = InputType.TYPE_CLASS_NUMBER }
+    root.addView(dd)
+    root.addView(btn("Guardar hombre muerto") { Deadman.setDays(this, dd.text.toString().toIntOrNull() ?: 0); build() })
+    root.addView(tv("Tip: agrega el mosaico 'Bloquear espacio' a tus ajustes rapidos para bloquear y cifrar con un toque.", 12f))
     root.addView(tv("Zona de peligro", 16f, true))
     root.addView(btn("Cambiar clave del espacio") { Policies.prefs(this).edit().commit(); getSharedPreferences("sg_gate", MODE_PRIVATE).edit().clear().commit(); build() })
     root.addView(btn("DESTRUIR espacio ahora") {

@@ -14,6 +14,12 @@ object Policies {
     Item("no_bt_contacts", "No compartir contactos por Bluetooth", "Los contactos del espacio no se envian a dispositivos Bluetooth.", true),
     Item("no_screenshot", "Bloquear capturas de pantalla", "Impide capturas y grabacion dentro del espacio.", true),
     Item("no_unknown", "Bloquear instalar APK desconocidos", "Solo tiendas (F-Droid, Accrescent, Aurora...) dentro del espacio.", false),
+    Item("no_camera", "Desactivar la camara en el espacio", "Ninguna app del espacio puede usar la camara.", false),
+    Item("no_a11y", "Bloquear servicios de accesibilidad", "Impide keyloggers y superposiciones: ningun servicio de accesibilidad en el espacio.", true),
+    Item("no_bio", "Solo clave: sin huella, rostro ni trust agents", "Nadie puede desbloquear el espacio con tu dedo o cara por la fuerza.", true),
+    Item("no_lock_notif", "Ocultar notificaciones con el espacio bloqueado", "Sin contenido de notificaciones en pantalla bloqueada.", true),
+    Item("no_uninstall", "Impedir desinstalar SpaceGuard del espacio", "Evita que otra app o persona quite el guardian.", true),
+    Item("no_beam", "Bloquear NFC Beam y compartir por Bluetooth", "Sin envios por NFC ni Bluetooth desde el espacio.", true),
     Item("no_location_share", "Bloquear compartir ubicacion", "DISALLOW_SHARE_LOCATION: el espacio no puede usar ubicacion.", false)
   )
   fun prefs(c: Context) = c.getSharedPreferences("sg", Context.MODE_PRIVATE)
@@ -38,6 +44,17 @@ object Policies {
     run("capturas") { d.setScreenCaptureDisabled(a, e("no_screenshot")) }
     run("apk desconocidos") { restr(e("no_unknown"), UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES) }
     run("compartir ubicacion") { restr(e("no_location_share"), UserManager.DISALLOW_SHARE_LOCATION) }
+    run("camara") { d.setCameraDisabled(a, e("no_camera")) }
+    run("accesibilidad") { d.setPermittedAccessibilityServices(a, if (e("no_a11y")) emptyList<String>() else null) }
+    run("teclado de pantalla bloqueada") {
+      var f = 0
+      if (e("no_bio")) f = f or DevicePolicyManager.KEYGUARD_DISABLE_FINGERPRINT or DevicePolicyManager.KEYGUARD_DISABLE_FACE or
+        DevicePolicyManager.KEYGUARD_DISABLE_IRIS or DevicePolicyManager.KEYGUARD_DISABLE_TRUST_AGENTS
+      if (e("no_lock_notif")) f = f or DevicePolicyManager.KEYGUARD_DISABLE_SECURE_NOTIFICATIONS or DevicePolicyManager.KEYGUARD_DISABLE_UNREDACTED_NOTIFICATIONS
+      d.setKeyguardDisabledFeatures(a, f)
+    }
+    run("anti-desinstalacion") { d.setUninstallBlocked(a, c.packageName, e("no_uninstall")) }
+    run("beam/bluetooth") { restr(e("no_beam"), UserManager.DISALLOW_OUTGOING_BEAM); restr(e("no_beam"), UserManager.DISALLOW_BLUETOOTH_SHARING) }
     return log
   }
 

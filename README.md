@@ -27,3 +27,9 @@ Compilar: sube el proyecto a GitHub; Actions genera `SpaceGuard-debug` (APK debu
 - Los datos del espacio se cifran con la clave del bloqueo PROPIO del perfil (cifrado por archivo de Android, claves separadas por perfil).
 - "Bloquear y cifrar ahora" bloquea el espacio y expulsa la clave de memoria (`FLAG_EVICT_CREDENTIAL_ENCRYPTION_KEY`).
 - Si el perfil usa el bloqueo unificado con el telefono, no tiene clave propia: SpaceGuard lo avisa.
+
+## v0.3
+- Clave de coaccion (destruye el espacio en silencio), hombre muerto (N dias sin abrir), mosaico "Bloquear espacio".
+- Politicas nuevas: camara, accesibilidad, huella/rostro/trust agents, notificaciones en bloqueo, anti-desinstalacion, NFC/Bluetooth.
+- Auditoria de seguridad (bloqueo, cifrado, parche, root, depuracion, VPN, accesibilidad, Google).
+- Atajos de VPN (Orbot, WireGuard, Mullvad, Proton): instalalos dentro del espacio.
