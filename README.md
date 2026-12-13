@@ -18,7 +18,7 @@ Compilar: sube el proyecto a GitHub; Actions genera `SpaceGuard-debug` (APK debu
 - Release con R8 (ofuscacion + recorte). Una APK **no puede** ir cifrada para instalarse: Android debe leerla. Se firma y, para guardarla/enviarla, se cifra el archivo.
 - Secretos de GitHub (Settings > Secrets > Actions), todos opcionales:
   `KEYSTORE_B64` (base64 de tu .jks), `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS`, `APK_PASS` (clave del cifrado).
-- Crear keystore: `keytool -genkeypair -v -keystore release.jks -alias sg -keyalg RSA -keysize 4096 -validity 10000` y `base64 -w0 release.jks`.
+- Crear keystore: `keytool -genkeypair -v -keystore release.jks -alias sg -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=SpaceGuard"` y `base64 -w0 release.jks`.
 - Sin keystore la release sale sin firmar y Android no la instala; con keystore, si.
 - Con `APK_PASS` el artefacto es `SpaceGuard.apk.enc`. Para abrirla:
   `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in SpaceGuard.apk.enc -out SpaceGuard.apk` y luego `sha256sum -c SpaceGuard.apk.sha256` (el .sha256 es del APK sin cifrar).
@@ -33,3 +33,7 @@ Compilar: sube el proyecto a GitHub; Actions genera `SpaceGuard-debug` (APK debu
 - Politicas nuevas: camara, accesibilidad, huella/rostro/trust agents, notificaciones en bloqueo, anti-desinstalacion, NFC/Bluetooth.
 - Auditoria de seguridad (bloqueo, cifrado, parche, root, depuracion, VPN, accesibilidad, Google).
 - Atajos de VPN (Orbot, WireGuard, Mullvad, Proton): instalalos dentro del espacio.
+
+## v0.4 - minimizar metadatos
+Que hace la app: sin logs, sin copias de seguridad (nube ni transferencia), sin vista previa en recientes, sin fechas guardadas fuera del espacio salvo que actives el hombre muerto (y se borran al desactivarlo), limpiador de EXIF/GPS/fechas para imagenes con nombre aleatorio.
+Que NO puede borrar: tu IP y DNS (usa VPN), la lista de paquetes y fechas de instalacion del sistema, estadisticas de uso de Android, ni el hecho de que el perfil de trabajo existe. En el build usa `-dname` generico en el keystore: el certificado de firma queda dentro de la APK. Evita tu nombre/correo ahi.

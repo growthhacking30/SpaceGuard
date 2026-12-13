@@ -7,6 +7,12 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.WindowManager
 import android.widget.*
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import java.security.SecureRandom
 
 class MainActivity : Activity() {
   private lateinit var root: LinearLayout
@@ -22,7 +28,32 @@ class MainActivity : Activity() {
     if (Policies.isProfileOwner(this) && Policies.prefs(this).getBoolean("enc_exit", false)) Policies.encryptNow(this)
   }
   override fun onStart() { super.onStart(); build() }
-  override fun onActivityResult(r: Int, res: Int, d: Intent?) { build() }
+  private var pending: Bitmap? = null
+  private var pendingPng = false
+
+  override fun onActivityResult(r: Int, res: Int, d: Intent?) {
+    try {
+      if (r == 11 && res == RESULT_OK && d?.data != null) {
+        val u: Uri = d.data!!
+        val mime = contentResolver.getType(u) ?: ""
+        var bmp = contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it) } ?: throw IllegalStateException("no es imagen")
+        val o = contentResolver.openInputStream(u)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+        val deg = when (o) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+        if (deg != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(deg) }, true)
+        pending = bmp; pendingPng = mime == "image/png"
+        val n = ByteArray(5).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }   // nombre aleatorio: no hereda el original
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+          .setType(if (pendingPng) "image/png" else "image/jpeg").putExtra(Intent.EXTRA_TITLE, "img_$n" + if (pendingPng) ".png" else ".jpg"), 12)
+        return
+      }
+      if (r == 12 && res == RESULT_OK && d?.data != null && pending != null) {
+        contentResolver.openOutputStream(d.data!!)!!.use { pending!!.compress(if (pendingPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, it) }
+        Toast.makeText(this, "Imagen limpia guardada (sin EXIF, GPS ni fechas)", Toast.LENGTH_LONG).show()
+      }
+    } catch (e: Throwable) { Toast.makeText(this, "No se pudo: ${e.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
+    finally { if (r == 12 || res != RESULT_OK) { pending?.recycle(); pending = null } }
+    build()
+  }
 
   private fun tv(t: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
     text = t; textSize = size; setPadding(0, 10, 0, 10); if (bold) setTypeface(null, Typeface.BOLD) }
@@ -121,6 +152,10 @@ class MainActivity : Activity() {
     root.addView(btn("Activar VPN siempre activa") { out.text = Policies.setVpn(this, pkg.text.toString(), lk.isChecked) })
     root.addView(btn("Quitar VPN siempre activa") { out.text = Policies.setVpn(this, null, false) })
     root.addView(out)
+    root.addView(tv("Metadatos", 16f, true))
+    root.addView(tv("Vuelve a codificar una imagen: se pierden EXIF, GPS, modelo de camara, fechas y miniaturas, y se guarda con nombre aleatorio. No quita marcas en los pixeles ni el ruido del sensor.", 12f))
+    root.addView(btn("Limpiar metadatos de una imagen") {
+      startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 11) })
     root.addView(tv("Clave de coaccion", 16f, true))
     root.addView(tv("Si te obligan a abrir el espacio, escribe esta clave: destruye el espacio en silencio y muestra 'Clave incorrecta'. Debe ser distinta de la clave real.", 12f))
     val dp = pw("Clave de coaccion (12+)"); root.addView(dp)
