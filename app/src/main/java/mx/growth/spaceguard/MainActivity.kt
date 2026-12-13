@@ -1,5 +1,6 @@
 package mx.growth.spaceguard
 import android.app.Activity
+import android.content.Context
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.graphics.Typeface
@@ -7,6 +8,8 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.WindowManager
 import android.widget.*
+import android.os.Build
+import android.os.UserManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -28,10 +31,12 @@ class MainActivity : Activity() {
     if (Policies.isProfileOwner(this) && Policies.prefs(this).getBoolean("enc_exit", false)) Policies.encryptNow(this)
   }
   override fun onStart() { super.onStart(); build() }
+  private var lastProv = "sin intentos"
   private var pending: Bitmap? = null
   private var pendingPng = false
 
   override fun onActivityResult(r: Int, res: Int, d: Intent?) {
+    if (r == 1) lastProv = if (res == RESULT_OK) "RESULT_OK (el sistema acepto)" else "CANCELADO/FALLIDO (codigo $res)"
     try {
       if (r == 11 && res == RESULT_OK && d?.data != null) {
         val u: Uri = d.data!!
@@ -82,6 +87,9 @@ class MainActivity : Activity() {
         .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, Policies.admin(this))
       try { startActivityForResult(i, 1) } catch (e: Exception) { Toast.makeText(this, "No disponible: ${e.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
     })
+    val dg = tv("", 12f)
+    root.addView(btn("Diagnostico: por que no se puede crear") { dg.text = diag() })
+    root.addView(dg)
     root.addView(tv("Al terminar, abre la copia de SpaceGuard con icono de maletin: te pedira crear la clave del espacio.", 13f))
     checklist()
   }
@@ -176,6 +184,32 @@ class MainActivity : Activity() {
         .setPositiveButton("Destruir") { _, _ -> Gate.destroy(this) }.setNegativeButton("Cancelar", null).show()
     })
     checklist()
+  }
+
+  private fun diag(): String {
+    val um = getSystemService(Context.USER_SERVICE) as UserManager
+    val d = Policies.dpm(this)
+    val managed = packageManager.hasSystemFeature("android.software.managed_users")
+    val adm = packageManager.hasSystemFeature("android.software.device_admin")
+    val allowed = try { d.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE) } catch (e: Exception) { false }
+    val profiles = try { um.userProfiles.size } catch (e: Exception) { -1 }
+    return buildString {
+      appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
+      appendLine((if (managed) "[OK] " else "[X]  ") + "El sistema declara soporte de perfiles gestionados (managed_users)" + if (managed) "" else ": ESTA ROM NO LOS SOPORTA")
+      appendLine((if (adm) "[OK] " else "[X]  ") + "Soporte de administrador de dispositivo")
+      appendLine((if (allowed) "[OK] " else "[X]  ") + "El sistema permite crear un perfil gestionado ahora")
+      appendLine((if (profiles <= 1) "[OK] " else "[!]  ") + "Perfiles ya existentes: $profiles" + if (profiles > 1) " (ya hay un perfil de trabajo u otro)" else "")
+      appendLine((if (um.isSystemUser) "[OK] " else "[X]  ") + "Estas en el usuario principal" + if (um.isSystemUser) "" else ": crea el espacio desde el usuario principal")
+      appendLine("Ultimo intento: $lastProv")
+      appendLine()
+      appendLine("Si el sistema dice 'no se puede configurar el dispositivo' y arriba todo esta [OK], prueba la via ADB (desde un PC o Termux con adb):")
+      appendLine("  adb shell pm create-user --profileOf 0 --managed Espacio")
+      appendLine("  (anota el id, por ejemplo 10)")
+      appendLine("  adb shell am start-user 10")
+      appendLine("  adb shell pm install-existing --user 10 mx.growth.spaceguard")
+      appendLine("  adb shell dpm set-profile-owner --user 10 mx.growth.spaceguard/.AdminReceiver")
+      appendLine("Luego abre SpaceGuard (icono con maletin). Esta via no la he probado.")
+    }
   }
 
   private fun checklist() {

@@ -37,3 +37,7 @@ Compilar: sube el proyecto a GitHub; Actions genera `SpaceGuard-debug` (APK debu
 ## v0.4 - minimizar metadatos
 Que hace la app: sin logs, sin copias de seguridad (nube ni transferencia), sin vista previa en recientes, sin fechas guardadas fuera del espacio salvo que actives el hombre muerto (y se borran al desactivarlo), limpiador de EXIF/GPS/fechas para imagenes con nombre aleatorio.
 Que NO puede borrar: tu IP y DNS (usa VPN), la lista de paquetes y fechas de instalacion del sistema, estadisticas de uso de Android, ni el hecho de que el perfil de trabajo existe. En el build usa `-dname` generico en el keystore: el certificado de firma queda dentro de la APK. Evita tu nombre/correo ahi.
+
+## Si falla "no se puede configurar el dispositivo"
+Abre SpaceGuard en el perfil principal y pulsa "Diagnostico". Causas habituales: la ROM no declara `managed_users`, ya existe un perfil de trabajo, o no estas en el usuario principal. Alternativa por ADB (sin probar):
+`adb shell pm create-user --profileOf 0 --managed Espacio` -> `adb shell am start-user <id>` -> `adb shell pm install-existing --user <id> mx.growth.spaceguard` -> `adb shell dpm set-profile-owner --user <id> mx.growth.spaceguard/.AdminReceiver`

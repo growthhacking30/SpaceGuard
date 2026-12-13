@@ -2,7 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
   namespace 'mx.growth.spaceguard'
   compileSdk 34
-  defaultConfig { applicationId 'mx.growth.spaceguard'; minSdk 26; targetSdk 34; versionCode 4; versionName "0.4" }
+  defaultConfig { applicationId 'mx.growth.spaceguard'; minSdk 26; targetSdk 34; versionCode 5; versionName "0.5" }
   dependenciesInfo { includeInApk = false; includeInBundle = false }   // sin bloque de metadatos de dependencias
   signingConfigs {
     release {
