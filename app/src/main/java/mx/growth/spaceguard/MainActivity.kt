@@ -1,0 +1,135 @@
+package mx.growth.spaceguard
+import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.InputType
+import android.view.WindowManager
+import android.widget.*
+
+class MainActivity : Activity() {
+  private lateinit var root: LinearLayout
+  private var unlocked = false
+
+  override fun onCreate(b: Bundle?) {
+    super.onCreate(b)
+    window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) // sin capturas ni vista previa en recientes
+    build()
+  }
+  override fun onStop() {
+    super.onStop(); unlocked = false                                  // al salir, se vuelve a bloquear
+    if (Policies.isProfileOwner(this) && Policies.prefs(this).getBoolean("enc_exit", false)) Policies.encryptNow(this)
+  }
+  override fun onStart() { super.onStart(); build() }
+  override fun onActivityResult(r: Int, res: Int, d: Intent?) { build() }
+
+  private fun tv(t: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
+    text = t; textSize = size; setPadding(0, 10, 0, 10); if (bold) setTypeface(null, Typeface.BOLD) }
+  private fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
+  private fun pw(h: String) = EditText(this).apply { hint = h; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+
+  private fun build() {
+    val sv = ScrollView(this); root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 60, 40, 40) }
+    sv.addView(root); setContentView(sv)
+    root.addView(tv("SpaceGuard", 26f, true))
+    when {
+      !Policies.isProfileOwner(this) -> outside()
+      !Gate.hasPassword(this) -> setup()
+      !unlocked -> lock()
+      else -> inside()
+    }
+  }
+
+  // ---- Perfil principal --------------------------------------------------------------------
+  private fun outside() {
+    root.addView(tv("Crea un espacio aislado (perfil gestionado de Android): apps, cuentas, archivos y claves separados del perfil principal. El espacio se protege con tu clave y se AUTODESTRUYE tras ${Gate.MAX_FAILS} intentos fallidos.\n\nLimite honesto: es el aislamiento mas debil de los nativos (despues de usuarios secundarios y Private Space). Para maxima separacion usalo junto a un usuario secundario."))
+    val can = Policies.dpm(this).isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
+    root.addView(tv(if (can) "Este equipo permite crear el espacio." else "Este equipo NO permite crear el perfil ahora (ya existe uno, o el sistema lo bloquea).", 14f))
+    root.addView(btn("Crear espacio aislado") {
+      val i = Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
+        .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, Policies.admin(this))
+      try { startActivityForResult(i, 1) } catch (e: Exception) { Toast.makeText(this, "No disponible: ${e.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
+    })
+    root.addView(tv("Al terminar, abre la copia de SpaceGuard con icono de maletin: te pedira crear la clave del espacio.", 13f))
+    checklist()
+  }
+
+  // ---- Dentro: crear clave (primer uso) ---------------------------------------------------
+  private fun setup() {
+    root.addView(tv("Crea la clave del espacio.\nMinimo 12 caracteres: una frase con espacios o 3 tipos (mayusculas, minusculas, numeros, simbolos). No hay recuperacion: si la pierdes y fallas 3 veces, el espacio se borra.", 14f))
+    val a = pw("Clave"); val b = pw("Repite la clave"); root.addView(a); root.addView(b)
+    root.addView(btn("Guardar y proteger") {
+      val x = a.text.toString()
+      when {
+        !Gate.strong(x) -> Toast.makeText(this, "Clave debil", Toast.LENGTH_LONG).show()
+        x != b.text.toString() -> Toast.makeText(this, "No coinciden", Toast.LENGTH_LONG).show()
+        else -> { Gate.set(this, x); Policies.apply(this); unlocked = true; build() }
+      }
+    })
+  }
+
+  // ---- Dentro: bloqueo ---------------------------------------------------------------------
+  private fun lock() {
+    root.addView(tv("Espacio bloqueado", 18f, true))
+    root.addView(tv("Intentos restantes: ${Gate.failsLeft(this)}. Al llegar a 0 el espacio se borra de forma irreversible.", 13f))
+    val a = pw("Clave"); root.addView(a)
+    root.addView(btn("Desbloquear") {
+      when (val r = Gate.check(this, a.text.toString())) {
+        is Gate.R.Ok -> { unlocked = true; build() }
+        is Gate.R.Fail -> { Toast.makeText(this, "Clave incorrecta. Quedan ${r.left}", Toast.LENGTH_LONG).show(); build() }
+        is Gate.R.Wiped -> { Toast.makeText(this, "Espacio destruido", Toast.LENGTH_LONG).show(); finishAndRemoveTask() }
+      }
+    })
+  }
+
+  // ---- Dentro: panel -----------------------------------------------------------------------
+  private fun inside() {
+    root.addView(tv("Espacio activo. Autodestruccion: ${Gate.MAX_FAILS} fallos de clave.", 14f))
+    root.addView(tv("Cifrado del espacio", 16f, true))
+    root.addView(tv(Policies.lockState(this), 13f))
+    root.addView(tv("Las apps, cuentas y archivos del espacio se cifran con la clave del bloqueo propio del perfil. Con el espacio bloqueado y la clave expulsada, los datos son ilegibles sin esa clave.", 12f))
+    root.addView(btn("Exigir clave fuerte (12+ alfanumerica)") { Toast.makeText(this, Policies.requireStrongLock(this), Toast.LENGTH_LONG).show() })
+    root.addView(btn("Bloquear y cifrar ahora") { Toast.makeText(this, Policies.encryptNow(this), Toast.LENGTH_LONG).show() })
+    root.addView(Switch(this).apply { text = "Cifrar (expulsar clave) al salir del panel"; isChecked = Policies.prefs(this@MainActivity).getBoolean("enc_exit", false)
+      setOnCheckedChangeListener { _, v -> Policies.prefs(this@MainActivity).edit().putBoolean("enc_exit", v).apply() } })
+    root.addView(tv("Aviso: al expulsar la clave, las apps del espacio dejan de recibir notificaciones hasta desbloquear.", 12f))
+    root.addView(tv("Bloqueo del sistema para este perfil", 16f, true))
+    root.addView(tv("Android tambien borra el perfil tras ${Gate.MAX_FAILS} fallos de SU bloqueo de trabajo. Defines ese bloqueo aqui:", 13f))
+    root.addView(btn("Definir bloqueo del perfil (PIN/clave)") { try { startActivity(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD)) } catch (_: Exception) {} })
+    root.addView(tv("Politicas", 16f, true))
+    for (it in Policies.items) {
+      root.addView(Switch(this).apply { text = it.title; isChecked = Policies.enabled(this@MainActivity, it)
+        setOnCheckedChangeListener { _, v -> Policies.prefs(this@MainActivity).edit().putBoolean(it.key, v).apply() } })
+      root.addView(tv(it.desc, 12f))
+    }
+    val out = tv("", 12f)
+    root.addView(btn("Aplicar politica") { out.text = Policies.apply(this).joinToString("\n") })
+    root.addView(tv("VPN siempre activa del espacio", 16f, true))
+    val pkg = EditText(this).apply { hint = "paquete de la VPN instalada aqui (ej. org.torproject.android)" }
+    val lk = CheckBox(this).apply { text = "Bloquear red si la VPN cae"; isChecked = true }
+    root.addView(pkg); root.addView(lk)
+    root.addView(btn("Activar VPN siempre activa") { out.text = Policies.setVpn(this, pkg.text.toString(), lk.isChecked) })
+    root.addView(btn("Quitar VPN siempre activa") { out.text = Policies.setVpn(this, null, false) })
+    root.addView(out)
+    root.addView(tv("Zona de peligro", 16f, true))
+    root.addView(btn("Cambiar clave del espacio") { Policies.prefs(this).edit().commit(); getSharedPreferences("sg_gate", MODE_PRIVATE).edit().clear().commit(); build() })
+    root.addView(btn("DESTRUIR espacio ahora") {
+      android.app.AlertDialog.Builder(this).setTitle("Destruir espacio").setMessage("Se borran apps, cuentas y datos del espacio. Irreversible.")
+        .setPositiveButton("Destruir") { _, _ -> Gate.destroy(this) }.setNegativeButton("Cancelar", null).show()
+    })
+    checklist()
+  }
+
+  private fun checklist() {
+    root.addView(tv("Lista de endurecimiento", 16f, true))
+    root.addView(tv(
+      "1. Bootloader bloqueado y parches al dia (GrapheneOS o LineageOS).\n" +
+      "2. Pantalla de bloqueo fuerte en el perfil principal.\n" +
+      "3. Una identidad = un espacio. No mezcles cuentas.\n" +
+      "4. Una VPN distinta por espacio; sin VPN, sin red.\n" +
+      "5. Apps solo de F-Droid / Accrescent en el espacio de anonimato.\n" +
+      "6. Sin Google Play Services en ese espacio.\n" +
+      "7. Para separacion maxima: usuario secundario (Ajustes > Sistema > Multiples usuarios).", 13f))
+  }
+}

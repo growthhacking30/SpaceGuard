@@ -1,0 +1,22 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+android {
+  namespace 'mx.growth.spaceguard'
+  compileSdk 34
+  defaultConfig { applicationId 'mx.growth.spaceguard'; minSdk 26; targetSdk 34; versionCode 2; versionName "0.2" }
+  signingConfigs {
+    release {
+      def ks = System.getenv("KEYSTORE_FILE")
+      if (ks) { storeFile file(ks); storePassword System.getenv("KEYSTORE_PASS"); keyAlias System.getenv("KEY_ALIAS"); keyPassword System.getenv("KEY_PASS") }
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled true          // R8: ofuscacion y recorte de codigo
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+      if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.release
+    }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  kotlinOptions { jvmTarget = '17' }
+}
